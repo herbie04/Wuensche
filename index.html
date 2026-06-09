@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meine Geschenkideen</title>
+<style>
+  :root {
+    --c1: #FF4500;
+    --c2: #FF6A00;
+    --c3: #FF8C00;
+    --bg: #fff8f5;
+    --card: #ffffff;
+    --text: #1a0a00;
+    --muted: #7a4030;
+    --border: rgba(255,100,0,0.18);
+    --radius: 14px;
+    --shadow: 0 2px 16px rgba(255,80,0,0.10);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* ── SYNC STATUS BAR ── */
+  #syncBar {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 6px 1rem; font-size: 0.82rem; font-weight: 600;
+    background: #fff3e0; color: #b84000;
+    border-bottom: 1px solid rgba(255,100,0,0.2);
+    transition: background 0.4s, color 0.4s;
+  }
+  #syncBar.ok  { background: #e8f5e9; color: #2e7d32; }
+  #syncBar.err { background: #ffebee; color: #c62828; }
+  #syncDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.4s infinite; }
+  #syncBar.ok  #syncDot { animation: none; }
+  #syncBar.err #syncDot { animation: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* ── CONFIG OVERLAY ── */
+  #cfgOverlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(80,20,0,0.55); z-index: 500;
+    align-items: center; justify-content: center; padding: 1rem;
+  }
+  #cfgOverlay.open { display: flex; }
+  #cfgBox {
+    background: #fff; border-radius: 18px; padding: 1.8rem;
+    width: 100%; max-width: 520px; box-shadow: 0 8px 40px rgba(255,80,0,0.25);
+    max-height: 90vh; overflow-y: auto;
+  }
+  #cfgBox h2 { font-size: 1.25rem; font-weight: 800; color: var(--c1); margin-bottom: 0.4rem; }
+  #cfgBox p  { font-size: 0.85rem; color: var(--muted); margin-bottom: 1.2rem; line-height: 1.5; }
+  .cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cfg-field { display: flex; flex-direction: column; gap: 4px; }
+  .cfg-field.full { grid-column: 1/-1; }
+  .cfg-field label { font-size: 0.78rem; font-weight: 700; color: var(--muted); letter-spacing: 0.3px; }
+  .cfg-field input {
+    padding: 0.5rem 0.75rem; border: 1.5px solid var(--border);
+    border-radius: 8px; font-size: 0.85rem; color: var(--text);
+    background: var(--bg); outline: none; font-family: monospace;
+    transition: border-color 0.2s;
+  }
+  .cfg-field input:focus { border-color: var(--c2); }
+  .cfg-hint {
+    background: #fff8f0; border-left: 3px solid var(--c2);
+    border-radius: 0 8px 8px 0; padding: 0.7rem 0.9rem;
+    font-size: 0.82rem; color: var(--muted); line-height: 1.6;
+    margin-bottom: 1rem;
+  }
+  .cfg-hint code { background: rgba(255,100,0,0.1); padding: 1px 5px; border-radius: 4px; font-size: 0.8rem; }
+
+  /* ── HEADER ── */
+  header {
+    background: linear-gradient(135deg, #FF4500 0%, #FF8C00 60%, #FFA500 100%);
+    padding: 2.5rem 2rem 2rem; text-align: center; position: relative; overflow: hidden;
+  }
+  header::before {
+    content: ''; position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 70% 30%, rgba(255,255,255,0.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  header h1 { font-size: clamp(1.8rem,5vw,2.8rem); font-weight: 800; color: #fff; letter-spacing: -0.5px; text-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+  header p  { color: rgba(255,255,255,0.85); font-size: 1rem; margin-top: 0.4rem; }
+
+  /* ── TOOLBAR ── */
+  .toolbar {
+    display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+    padding: 1.2rem 1.5rem; background: rgba(255,255,255,0.7);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .toolbar input[type="text"] {
+    flex: 1; min-width: 180px; max-width: 320px;
+    padding: 0.55rem 0.9rem; border: 1.5px solid var(--border);
+    border-radius: 8px; font-size: 0.95rem; background: #fff;
+    color: var(--text); outline: none; transition: border-color 0.2s;
+  }
+  .toolbar input[type="text"]:focus { border-color: var(--c2); }
+
+  /* ── BUTTONS ── */
+  .btn { padding: 0.55rem 1.1rem; border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.1s; white-space: nowrap; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: linear-gradient(135deg, var(--c1), var(--c3)); color: #fff; }
+  .btn-ghost   { background: #fff; color: var(--c2); border: 1.5px solid var(--border); }
+  .btn-cfg     { background: #fff3e0; color: #b84000; border: 1.5px solid rgba(255,140,0,0.3); }
+  .btn:hover   { opacity: 0.88; }
+
+  /* ── MAIN ── */
+  main { padding: 1.5rem; max-width: 1100px; margin: 0 auto; }
+
+  /* ── TABS ── */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  .tab { padding: 0.5rem 1.2rem; border-radius: 20px; font-size: 0.9rem; font-weight: 600; cursor: pointer; border: 2px solid transparent; transition: all 0.2s; background: #fff; color: var(--muted); box-shadow: 0 1px 4px rgba(255,80,0,0.07); }
+  .tab.active { background: linear-gradient(135deg, var(--c1), var(--c3)); color: #fff; box-shadow: 0 3px 12px rgba(255,80,0,0.25); }
+  .tab .count { display: inline-block; background: rgba(255,255,255,0.28); border-radius: 10px; padding: 0 6px; font-size: 0.78rem; margin-left: 4px; }
+  .tab:not(.active) .count { background: rgba(255,100,0,0.12); color: var(--c2); }
+
+  /* ── CARDS ── */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 1rem; }
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); overflow: hidden; display: flex; flex-direction: column; transition: box-shadow 0.2s, transform 0.18s; }
+  .card:hover { box-shadow: 0 6px 28px rgba(255,80,0,0.15); transform: translateY(-2px); }
+  .card-img { width: 100%; height: 170px; background: linear-gradient(135deg, #ffe8d6, #ffd0b0); display: flex; align-items: center; justify-content: center; font-size: 3rem; flex-shrink: 0; }
+  .card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card-body { padding: 0.9rem 1rem; flex: 1; }
+  .card-title { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 0.3rem; line-height: 1.3; }
+  .card-desc  { font-size: 0.85rem; color: var(--muted); line-height: 1.5; margin-bottom: 0.5rem; }
+  .card-cat   { display: inline-block; padding: 2px 10px; border-radius: 12px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 0.5rem; }
+  .cat-allgemein { background: #ffe8d6; color: #b83a00; }
+  .cat-budget    { background: #e8f5e9; color: #2e7d32; }
+  .cat-midrange  { background: #fff3e0; color: #e65100; }
+  .cat-premium   { background: #fce4ec; color: #880e4f; }
+  .card-link { display: inline-flex; align-items: center; gap: 4px; font-size: 0.82rem; color: var(--c1); text-decoration: none; font-weight: 600; margin-top: 0.2rem; }
+  .card-link:hover { text-decoration: underline; }
+  .card-actions { display: flex; gap: 6px; padding: 0.6rem 1rem; border-top: 1px solid var(--border); background: rgba(255,240,230,0.4); }
+  .card-actions button { flex: 1; padding: 0.38rem 0; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--muted); font-size: 0.82rem; cursor: pointer; transition: background 0.15s, color 0.15s; }
+  .card-actions button:hover { background: var(--c1); color: #fff; border-color: var(--c1); }
+
+  .empty { grid-column: 1/-1; text-align: center; padding: 3rem 1rem; color: var(--muted); }
+  .empty .emoji { font-size: 2.5rem; display: block; margin-bottom: 0.7rem; }
+
+  /* ── ITEM MODAL ── */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(80,20,0,0.45); z-index: 200; align-items: center; justify-content: center; padding: 1rem; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: #fff; border-radius: 18px; padding: 1.8rem; width: 100%; max-width: 500px; box-shadow: 0 8px 40px rgba(255,80,0,0.22); max-height: 90vh; overflow-y: auto; }
+  .modal h2 { font-size: 1.3rem; font-weight: 800; color: var(--c1); margin-bottom: 1.2rem; }
+  .field { margin-bottom: 1rem; }
+  .field label { display: block; font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-bottom: 0.3rem; }
+  .field input, .field textarea, .field select { width: 100%; padding: 0.6rem 0.85rem; border: 1.5px solid var(--border); border-radius: 9px; font-size: 0.95rem; color: var(--text); background: var(--bg); outline: none; font-family: inherit; transition: border-color 0.2s; }
+  .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--c2); }
+  .field textarea { resize: vertical; min-height: 80px; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 1.2rem; }
+  .modal-actions .btn { flex: 1; padding: 0.65rem; font-size: 0.95rem; }
+
+  /* ── TOAST ── */
+  .toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%) translateY(80px); background: linear-gradient(135deg, var(--c1), var(--c3)); color: #fff; padding: 0.7rem 1.5rem; border-radius: 30px; font-weight: 600; font-size: 0.9rem; box-shadow: 0 4px 16px rgba(255,80,0,0.35); z-index: 300; transition: transform 0.35s cubic-bezier(.34,1.56,.64,1); pointer-events: none; }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  @media (max-width:600px) { header { padding: 1.8rem 1rem 1.5rem; } main { padding: 1rem; } .modal { padding: 1.3rem; } .cfg-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<!-- Sync Status Bar -->
+<div id="syncBar">
+  <div id="syncDot"></div>
+  <span id="syncMsg">Firebase wird verbunden…</span>
+  <button class="btn btn-cfg" onclick="openCfg()" style="padding:2px 10px; font-size:0.78rem; margin-left:8px;">⚙ Konfigurieren</button>
+</div>
+
+<!-- Firebase Config Overlay -->
+<div id="cfgOverlay" class="open">
+  <div id="cfgBox">
+    <h2>🔥 Firebase einrichten</h2>
+    <p>Trage hier deine Firebase-Konfiguration ein. Du findest diese Werte in der <strong>Firebase Console</strong> unter Projekteinstellungen → Deine Apps → Web-App → <code>firebaseConfig</code>.</p>
+    <div class="cfg-hint">
+      Falls du Firebase noch nicht eingerichtet hast: <a href="https://console.firebase.google.com" target="_blank" style="color:var(--c1);">console.firebase.google.com</a> → Neues Projekt → Firestore aktivieren → Web-App registrieren.
+    </div>
+    <div class="cfg-grid">
+      <div class="cfg-field full"><label>API KEY</label><input id="c_apiKey" placeholder="AIzaSy…"></div>
+      <div class="cfg-field full"><label>AUTH DOMAIN</label><input id="c_authDomain" placeholder="mein-projekt.firebaseapp.com"></div>
+      <div class="cfg-field full"><label>PROJECT ID</label><input id="c_projectId" placeholder="mein-projekt"></div>
+      <div class="cfg-field"><label>STORAGE BUCKET</label><input id="c_storageBucket" placeholder="mein-projekt.appspot.com"></div>
+      <div class="cfg-field"><label>MESSAGING SENDER ID</label><input id="c_messagingSenderId" placeholder="123456789"></div>
+      <div class="cfg-field full"><label>APP ID</label><input id="c_appId" placeholder="1:123…:web:abc…"></div>
+    </div>
+    <div class="modal-actions" style="margin-top:1.4rem;">
+      <button class="btn btn-ghost" onclick="closeCfg()">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveConfig()">💾 Speichern & Verbinden</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <h1>🎁 Meine Geschenkideen</h1>
+  <p>Deine persönliche Wunschliste – überall verfügbar</p>
+</header>
+
+<div class="toolbar">
+  <input type="text" id="searchInput" placeholder="Ideen durchsuchen…" oninput="render()">
+  <button class="btn btn-primary" onclick="openModal()">＋ Neue Idee</button>
+  <button class="btn btn-ghost" onclick="exportData()">⬇ Export</button>
+  <label class="btn btn-ghost" style="cursor:pointer">⬆ Import<input type="file" accept=".json" style="display:none" onchange="importData(event)"></label>
+</div>
+
+<main>
+  <div class="tabs" id="tabs"></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<!-- Item Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <h2 id="modalTitle">Neue Geschenkidee</h2>
+    <div class="field"><label>Name *</label><input type="text" id="fName" placeholder="z.B. Bluetooth-Lautsprecher"></div>
+    <div class="field"><label>Kategorie</label>
+      <select id="fCat">
+        <option value="allgemein">Allgemein</option>
+        <option value="budget">Budget</option>
+        <option value="midrange">Mid-Range</option>
+        <option value="premium">Premium</option>
+      </select>
+    </div>
+    <div class="field"><label>Beschreibung</label><textarea id="fDesc" placeholder="Kurze Beschreibung…"></textarea></div>
+    <div class="field"><label>Bild-URL (optional)</label><input type="url" id="fImg" placeholder="https://…/bild.jpg"></div>
+    <div class="field"><label>Link zum Produkt (optional)</label><input type="url" id="fLink" placeholder="https://…"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Abbrechen</button>
+      <button class="btn btn-primary" onclick="saveItem()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- Firebase SDK -->
+<script type="module">
+  import { initializeApp }                          from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getFirestore, collection, onSnapshot,
+           addDoc, updateDoc, deleteDoc, doc,
+           serverTimestamp, query, orderBy }        from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+  const CATS = {
+    allgemein: { label:'Allgemein', emoji:'🎁', cls:'cat-allgemein' },
+    budget:    { label:'Budget',    emoji:'💚', cls:'cat-budget'    },
+    midrange:  { label:'Mid-Range', emoji:'🧡', cls:'cat-midrange'  },
+    premium:   { label:'Premium',   emoji:'💎', cls:'cat-premium'   }
+  };
+
+  let items = [];
+  let activeTab = 'alle';
+  let editId = null;
+  let db = null;
+  let unsubscribe = null;
+
+  /* ── CONFIG ── */
+  function loadConfig() {
+    try { return JSON.parse(localStorage.getItem('fbConfig') || 'null'); } catch { return null; }
+  }
+  function saveConfig() {
+    const cfg = {
+      apiKey:            document.getElementById('c_apiKey').value.trim(),
+      authDomain:        document.getElementById('c_authDomain').value.trim(),
+      projectId:         document.getElementById('c_projectId').value.trim(),
+      storageBucket:     document.getElementById('c_storageBucket').value.trim(),
+      messagingSenderId: document.getElementById('c_messagingSenderId').value.trim(),
+      appId:             document.getElementById('c_appId').value.trim(),
+    };
+    if (!cfg.apiKey || !cfg.projectId) { showToast('⚠ API Key und Project ID sind Pflicht!'); return; }
+    localStorage.setItem('fbConfig', JSON.stringify(cfg));
+    closeCfg();
+    initFirebase(cfg);
+  }
+  window.saveConfig = saveConfig;
+  window.openCfg = () => document.getElementById('cfgOverlay').classList.add('open');
+  window.closeCfg = () => document.getElementById('cfgOverlay').classList.remove('open');
+
+  function fillCfgForm(cfg) {
+    if (!cfg) return;
+    document.getElementById('c_apiKey').value            = cfg.apiKey            || '';
+    document.getElementById('c_authDomain').value        = cfg.authDomain        || '';
+    document.getElementById('c_projectId').value         = cfg.projectId         || '';
+    document.getElementById('c_storageBucket').value     = cfg.storageBucket     || '';
+    document.getElementById('c_messagingSenderId').value = cfg.messagingSenderId || '';
+    document.getElementById('c_appId').value             = cfg.appId             || '';
+  }
+
+  /* ── FIREBASE ── */
+  function setSyncStatus(state, msg) {
+    const bar = document.getElementById('syncBar');
+    const dot = document.getElementById('syncDot');
+    document.getElementById('syncMsg').textContent = msg;
+    bar.className = state; // 'ok' | 'err' | ''
+  }
+
+  function initFirebase(cfg) {
+    if (unsubscribe) unsubscribe();
+    setSyncStatus('', 'Firebase wird verbunden…');
+    try {
+      const app = initializeApp(cfg, `app-${Date.now()}`);
+      db = getFirestore(app);
+      const q = query(collection(db, 'geschenkideen'), orderBy('createdAt', 'desc'));
+      unsubscribe = onSnapshot(q,
+        snap => {
+          items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          setSyncStatus('ok', '✓ Verbunden – Echtzeit-Sync aktiv');
+          render();
+        },
+        err => {
+          setSyncStatus('err', '✗ Fehler: ' + err.message);
+        }
+      );
+    } catch(e) {
+      setSyncStatus('err', '✗ Konfigurationsfehler – bitte prüfen');
+    }
+  }
+
+  /* ── CRUD ── */
+  async function saveItem() {
+    const name = document.getElementById('fName').value.trim();
+    if (!name) { document.getElementById('fName').focus(); return; }
+    if (!db) { showToast('⚠ Firebase nicht verbunden'); return; }
+    const obj = {
+      name,
+      cat:  document.getElementById('fCat').value,
+      desc: document.getElementById('fDesc').value.trim(),
+      img:  document.getElementById('fImg').value.trim(),
+      link: document.getElementById('fLink').value.trim(),
+    };
+    try {
+      if (editId) {
+        await updateDoc(doc(db, 'geschenkideen', editId), obj);
+        showToast('✅ Idee aktualisiert!');
+      } else {
+        obj.createdAt = serverTimestamp();
+        await addDoc(collection(db, 'geschenkideen'), obj);
+        showToast('🎁 Idee hinzugefügt!');
+      }
+      closeModal();
+    } catch(e) { showToast('❌ Fehler: ' + e.message); }
+  }
+  window.saveItem = saveItem;
+
+  async function deleteItem(id) {
+    if (!confirm('Diese Idee wirklich löschen?')) return;
+    if (!db) return;
+    try {
+      await deleteDoc(doc(db, 'geschenkideen', id));
+      showToast('🗑 Idee gelöscht');
+    } catch(e) { showToast('❌ Fehler: ' + e.message); }
+  }
+  window.deleteItem = deleteItem;
+
+  /* ── RENDER ── */
+  function render() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    renderTabs();
+    const filtered = items.filter(i => {
+      const matchCat = activeTab === 'alle' || i.cat === activeTab;
+      const matchQ   = !q || i.name.toLowerCase().includes(q) || (i.desc||'').toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
+    const grid = document.getElementById('grid');
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div class="empty"><span class="emoji">🎁</span>Noch keine Ideen hier.<br>Füge deine erste Idee hinzu!</div>`;
+      return;
+    }
+    grid.innerHTML = filtered.map(item => cardHtml(item)).join('');
+  }
+  window.render = render;
+
+  function renderTabs() {
+    const allTabs = [
+      { key:'alle', label:'Alle', count: items.length },
+      ...Object.entries(CATS).map(([k,v]) => ({
+        key: k, label: v.label+' '+v.emoji,
+        count: items.filter(i => i.cat===k).length
+      }))
+    ];
+    document.getElementById('tabs').innerHTML = allTabs.map(t =>
+      `<div class="tab ${activeTab===t.key?'active':''}" onclick="setTab('${t.key}')">
+        ${t.label}<span class="count">${t.count}</span>
+      </div>`
+    ).join('');
+  }
+
+  function cardHtml(item) {
+    const cat = CATS[item.cat] || CATS.allgemein;
+    const imgBlock = item.img
+      ? `<div class="card-img"><img src="${esc(item.img)}" alt="${esc(item.name)}" onerror="this.parentElement.innerHTML='${cat.emoji}'"></div>`
+      : `<div class="card-img">${cat.emoji}</div>`;
+    const linkBlock = item.link ? `<a class="card-link" href="${esc(item.link)}" target="_blank">🔗 Zum Produkt →</a>` : '';
+    return `
+    <div class="card">
+      ${imgBlock}
+      <div class="card-body">
+        <span class="card-cat ${cat.cls}">${cat.label}</span>
+        <div class="card-title">${esc(item.name)}</div>
+        ${item.desc ? `<div class="card-desc">${esc(item.desc)}</div>` : ''}
+        ${linkBlock}
+      </div>
+      <div class="card-actions">
+        <button onclick="editItem('${item.id}')">✏️ Bearbeiten</button>
+        <button onclick="deleteItem('${item.id}')">🗑 Löschen</button>
+      </div>
+    </div>`;
+  }
+
+  function esc(str) {
+    return String(str||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  /* ── MODAL ── */
+  function openModal(id) {
+    editId = id || null;
+    document.getElementById('modalTitle').textContent = id ? 'Idee bearbeiten' : 'Neue Geschenkidee';
+    if (id) {
+      const item = items.find(i => i.id===id);
+      document.getElementById('fName').value = item.name || '';
+      document.getElementById('fCat').value  = item.cat  || 'allgemein';
+      document.getElementById('fDesc').value = item.desc || '';
+      document.getElementById('fImg').value  = item.img  || '';
+      document.getElementById('fLink').value = item.link || '';
+    } else {
+      ['fName','fDesc','fImg','fLink'].forEach(x => document.getElementById(x).value='');
+      document.getElementById('fCat').value = 'allgemein';
+    }
+    document.getElementById('modalOverlay').classList.add('open');
+    setTimeout(()=>document.getElementById('fName').focus(), 80);
+  }
+  window.openModal = openModal;
+  window.closeModal = () => document.getElementById('modalOverlay').classList.remove('open');
+  window.closeModalOutside = e => { if (e.target===document.getElementById('modalOverlay')) window.closeModal(); };
+  window.editItem = id => openModal(id);
+  window.setTab   = key => { activeTab=key; render(); };
+
+  /* ── EXPORT / IMPORT ── */
+  window.exportData = () => {
+    const blob = new Blob([JSON.stringify(items,null,2)], {type:'application/json'});
+    const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='geschenkideen.json'; a.click();
+    showToast('⬇ Exportiert!');
+  };
+  window.importData = async e => {
+    const file = e.target.files[0]; if (!file||!db) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        if (Array.isArray(data)) {
+          const existing = new Set(items.map(i=>i.name));
+          let count = 0;
+          for (const item of data) {
+            if (!existing.has(item.name)) {
+              const {id:_,...rest} = item;
+              rest.createdAt = serverTimestamp();
+              await addDoc(collection(db,'geschenkideen'), rest);
+              count++;
+            }
+          }
+          showToast(`⬆ ${count} neue Ideen importiert!`);
+        }
+      } catch { showToast('❌ Import fehlgeschlagen'); }
+    };
+    reader.readAsText(file);
+    e.target.value='';
+  };
+
+  /* ── TOAST ── */
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    setTimeout(()=>t.classList.remove('show'), 2500);
+  }
+  window.showToast = showToast;
+
+  /* ── INIT ── */
+  const cfg = loadConfig();
+  if (cfg) { fillCfgForm(cfg); document.getElementById('cfgOverlay').classList.remove('open'); initFirebase(cfg); }
+  else { setSyncStatus('err', '⚙ Firebase nicht konfiguriert – bitte einrichten'); render(); }
+</script>
+</body>
+</html>
